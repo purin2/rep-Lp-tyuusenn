@@ -1,6 +1,6 @@
-# Supabase configuration for shubi project
+# Supabase configuration for codetest project
 
-project_id = "owbcxgrnmvpqhwdrdecq"
+project_id = "amkvfgkxalptrshbnfut"
 
 [api]
 enabled = true
@@ -22,6 +22,3 @@ api_url = "http://127.0.0.1"
 [storage]
 enabled = true
 file_size_limit = "50MiB"
-
-[functions.process-upload]
-verify_jwt = false

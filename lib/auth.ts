@@ -9,6 +9,7 @@ const MOCK_USER = {
   email: "admin@test.com",
   user_metadata: {
     full_name: "開発者",
+    avatar_url: "/avatars/shadcn.jpg",
   },
 }
 

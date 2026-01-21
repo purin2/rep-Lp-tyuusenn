@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { requireAdminAuth } from "@/lib/admin-auth";
 import { runAutoScore } from "@/lib/services/auto-scoring-service";
 import { db } from "@/db";
-import { candidates } from "@/db/schema";
+import { candidates, submissions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 /**
@@ -12,6 +13,10 @@ export async function POST(
 	request: Request,
 	{ params }: { params: Promise<{ id: string }> }
 ) {
+	// 管理者認証チェック
+	const auth = await requireAdminAuth();
+	if (!auth.authorized) return auth.response;
+
 	try {
 		const { id } = await params;
 
@@ -84,6 +89,10 @@ export async function GET(
 	request: Request,
 	{ params }: { params: Promise<{ id: string }> }
 ) {
+	// 管理者認証チェック
+	const auth = await requireAdminAuth();
+	if (!auth.authorized) return auth.response;
+
 	try {
 		const { id } = await params;
 
@@ -101,19 +110,15 @@ export async function GET(
 		}
 
 		// submissions から auto_score を集計
-		const { submissions } = await import("@/db/schema");
 		const candidateSubmissions = await db
 			.select()
 			.from(submissions)
 			.where(eq(submissions.candidateId, id));
 
-		const autoScoreByProblem = candidateSubmissions.reduce(
-			(acc, sub) => {
-				acc[sub.problemId] = sub.autoScore;
-				return acc;
-			},
-			{} as Record<string, number | null>
-		);
+		const autoScoreByProblem: Record<string, number | null> = {};
+		for (const sub of candidateSubmissions) {
+			autoScoreByProblem[sub.problemId] = sub.autoScore;
+		}
 
 		const totalAutoScore = candidateSubmissions.reduce(
 			(sum, sub) => sum + (sub.autoScore || 0),

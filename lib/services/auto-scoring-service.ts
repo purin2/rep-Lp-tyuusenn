@@ -5,8 +5,19 @@
 
 import { db } from "@/db";
 import { submissions, testCases, problems } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, sum } from "drizzle-orm";
 import { runTestCase, type ExecutionResult } from "./judge-service";
+
+/**
+ * 全問題の合計配点を取得
+ */
+async function getTotalMaxScore(): Promise<number> {
+	const result = await db
+		.select({ total: sum(problems.points) })
+		.from(problems)
+		.where(eq(problems.isActive, true));
+	return Number(result[0]?.total) || 0;
+}
 
 export interface TestCaseResult {
 	testCaseId: string;
@@ -146,6 +157,9 @@ async function runSubmissionTestCases(
  * 候補者の全回答を自動採点
  */
 export async function runAutoScore(candidateId: string): Promise<AutoScoreResult> {
+	// 全問題の合計配点を取得
+	const maxScore = await getTotalMaxScore();
+
 	// 候補者の全提出を取得
 	const candidateSubmissions = await db
 		.select()
@@ -156,7 +170,7 @@ export async function runAutoScore(candidateId: string): Promise<AutoScoreResult
 		return {
 			candidateId,
 			totalScore: 0,
-			maxScore: 1100, // 全問題の合計点
+			maxScore,
 			problemResults: [],
 			executedAt: new Date(),
 		};
@@ -200,7 +214,7 @@ export async function runAutoScore(candidateId: string): Promise<AutoScoreResult
 	return {
 		candidateId,
 		totalScore,
-		maxScore: 1100,
+		maxScore,
 		problemResults,
 		executedAt: new Date(),
 	};

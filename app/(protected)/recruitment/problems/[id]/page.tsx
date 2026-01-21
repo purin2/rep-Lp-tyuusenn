@@ -13,7 +13,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import Link from "next/link";
 
 interface PageProps {
@@ -38,21 +38,29 @@ export default async function ProblemDetailPage({ params }: PageProps) {
 
 	return (
 		<div className="flex flex-1 flex-col gap-4 p-4">
-			<div className="flex items-center gap-4">
-				<Button variant="ghost" size="icon" asChild>
-					<Link href="/recruitment/problems">
-						<ArrowLeft className="h-4 w-4" />
+			<div className="flex items-center justify-between">
+				<div className="flex items-center gap-4">
+					<Button variant="ghost" size="icon" asChild>
+						<Link href="/recruitment/problems">
+							<ArrowLeft className="h-4 w-4" />
+						</Link>
+					</Button>
+					<div className="flex items-center gap-4">
+						<h1 className="text-2xl font-bold">
+							問題{problem.id}: {problem.title}
+						</h1>
+						<Badge variant={problem.isActive ? "default" : "secondary"}>
+							{problem.isActive ? "有効" : "無効"}
+						</Badge>
+						<Badge variant="outline">{problem.points}点</Badge>
+					</div>
+				</div>
+				<Button asChild>
+					<Link href={`/recruitment/problems/${problem.id}/edit`}>
+						<Pencil className="h-4 w-4 mr-2" />
+						編集
 					</Link>
 				</Button>
-				<div className="flex items-center gap-4">
-					<h1 className="text-2xl font-bold">
-						問題{problem.id}: {problem.title}
-					</h1>
-					<Badge variant={problem.isActive ? "default" : "secondary"}>
-						{problem.isActive ? "有効" : "無効"}
-					</Badge>
-					<Badge variant="outline">{problem.points}点</Badge>
-				</div>
 			</div>
 
 			<div className="grid grid-cols-2 gap-4">

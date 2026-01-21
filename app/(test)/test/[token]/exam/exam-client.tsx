@@ -25,8 +25,20 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { Clock, Save, Send, CheckCircle, Circle } from "lucide-react";
+import {
+	Clock,
+	Save,
+	Send,
+	CheckCircle,
+	Circle,
+	AlertTriangle,
+	Sun,
+	Moon,
+	Plus,
+	Minus,
+} from "lucide-react";
 import type { TestSession } from "@/lib/services/token-service";
 import type { Problem } from "@/db/schema";
 
@@ -49,6 +61,12 @@ interface ExamState {
 	remainingSeconds: number;
 	saveStatus: "idle" | "saving" | "saved" | "error";
 	isSubmitting: boolean;
+	// UI設定
+	editorFontSize: number;
+	editorTheme: "vs-dark" | "light";
+	// 警告表示フラグ
+	shown10MinWarning: boolean;
+	shown5MinWarning: boolean;
 }
 
 type ExamAction =
@@ -58,7 +76,11 @@ type ExamAction =
 	| { type: "TICK_TIMER" }
 	| { type: "SET_SAVE_STATUS"; status: ExamState["saveStatus"] }
 	| { type: "START_SUBMIT" }
-	| { type: "SUBMIT_COMPLETE" };
+	| { type: "SUBMIT_COMPLETE" }
+	| { type: "SET_FONT_SIZE"; size: number }
+	| { type: "TOGGLE_THEME" }
+	| { type: "SHOW_10MIN_WARNING" }
+	| { type: "SHOW_5MIN_WARNING" };
 
 const LANGUAGES = [
 	{ value: "javascript", label: "JavaScript" },
@@ -69,6 +91,12 @@ const LANGUAGES = [
 	{ value: "go", label: "Go" },
 	{ value: "rust", label: "Rust" },
 ];
+
+const EDITOR_FONT_SIZE = {
+	MIN: 12,
+	MAX: 24,
+	DEFAULT: 14,
+} as const;
 
 function examReducer(state: ExamState, action: ExamAction): ExamState {
 	switch (action.type) {
@@ -108,6 +136,17 @@ function examReducer(state: ExamState, action: ExamAction): ExamState {
 			return { ...state, isSubmitting: true };
 		case "SUBMIT_COMPLETE":
 			return { ...state, isSubmitting: false };
+		case "SET_FONT_SIZE":
+			return { ...state, editorFontSize: action.size };
+		case "TOGGLE_THEME":
+			return {
+				...state,
+				editorTheme: state.editorTheme === "vs-dark" ? "light" : "vs-dark",
+			};
+		case "SHOW_10MIN_WARNING":
+			return { ...state, shown10MinWarning: true };
+		case "SHOW_5MIN_WARNING":
+			return { ...state, shown5MinWarning: true };
 		default:
 			return state;
 	}
@@ -121,6 +160,7 @@ export function ExamClient({
 }: ExamClientProps) {
 	const router = useRouter();
 	const [showSubmitDialog, setShowSubmitDialog] = useState(false);
+	const [showTimeWarning, setShowTimeWarning] = useState<"10min" | "5min" | null>(null);
 
 	// 初期状態を設定
 	const initialState: ExamState = {
@@ -134,6 +174,10 @@ export function ExamClient({
 		remainingSeconds: session.remainingSeconds,
 		saveStatus: "idle",
 		isSubmitting: false,
+		editorFontSize: EDITOR_FONT_SIZE.DEFAULT,
+		editorTheme: "vs-dark",
+		shown10MinWarning: session.remainingSeconds <= 600,
+		shown5MinWarning: session.remainingSeconds <= 300,
 	};
 
 	const [state, dispatch] = useReducer(examReducer, initialState);
@@ -165,6 +209,20 @@ export function ExamClient({
 
 		return () => clearInterval(timer);
 	}, []);
+
+	// 時間警告チェック
+	useEffect(() => {
+		// 10分警告
+		if (state.remainingSeconds <= 600 && state.remainingSeconds > 300 && !state.shown10MinWarning) {
+			dispatch({ type: "SHOW_10MIN_WARNING" });
+			setShowTimeWarning("10min");
+		}
+		// 5分警告
+		if (state.remainingSeconds <= 300 && !state.shown5MinWarning) {
+			dispatch({ type: "SHOW_5MIN_WARNING" });
+			setShowTimeWarning("5min");
+		}
+	}, [state.remainingSeconds, state.shown10MinWarning, state.shown5MinWarning]);
 
 	// 時間切れ自動提出
 	useEffect(() => {
@@ -274,14 +332,57 @@ export function ExamClient({
 		return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 	};
 
+	// タイマーの色を取得
+	const getTimerColor = () => {
+		if (state.remainingSeconds <= 300) return "text-red-500 animate-pulse"; // 5分以下
+		if (state.remainingSeconds <= 600) return "text-orange-500"; // 10分以下
+		return "";
+	};
+
 	// 回答済みかどうかを判定
 	const hasAnswer = (problemId: string) => {
 		const submission = state.submissions[problemId];
 		return submission?.code?.trim().length > 0;
 	};
 
+	// フォントサイズ変更
+	const changeFontSize = (delta: number) => {
+		const newSize = Math.max(
+			EDITOR_FONT_SIZE.MIN,
+			Math.min(EDITOR_FONT_SIZE.MAX, state.editorFontSize + delta)
+		);
+		dispatch({ type: "SET_FONT_SIZE", size: newSize });
+	};
+
 	return (
 		<div className="flex h-screen flex-col">
+			{/* 時間警告アラート */}
+			{showTimeWarning && (
+				<Alert
+					variant="destructive"
+					className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-auto max-w-md animate-in fade-in slide-in-from-top-2"
+				>
+					<AlertTriangle className="h-4 w-4" />
+					<AlertTitle>
+						{showTimeWarning === "10min" ? "残り10分です" : "残り5分です！"}
+					</AlertTitle>
+					<AlertDescription className="flex items-center justify-between gap-4">
+						<span>
+							{showTimeWarning === "10min"
+								? "そろそろ回答を整理しましょう。"
+								: "まもなく時間切れです。提出の準備をしてください。"}
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setShowTimeWarning(null)}
+						>
+							OK
+						</Button>
+					</AlertDescription>
+				</Alert>
+			)}
+
 			{/* ヘッダー */}
 			<header className="flex items-center justify-between border-b px-4 py-2">
 				<div className="flex items-center gap-4">
@@ -296,18 +397,21 @@ export function ExamClient({
 					<div className="flex items-center gap-2 text-sm text-muted-foreground">
 						<Save className="h-4 w-4" />
 						{state.saveStatus === "saving" && "保存中..."}
-						{state.saveStatus === "saved" && "保存完了"}
+						{state.saveStatus === "saved" && (
+							<span className="text-green-500">保存完了</span>
+						)}
 						{state.saveStatus === "error" && (
 							<span className="text-destructive">保存エラー</span>
 						)}
-						{state.saveStatus === "idle" && "未保存"}
+						{state.saveStatus === "idle" && "自動保存"}
 					</div>
 
 					{/* タイマー */}
 					<div
 						className={cn(
-							"flex items-center gap-2 font-mono text-lg font-bold",
-							state.remainingSeconds <= 600 && "text-destructive"
+							"flex items-center gap-2 font-mono text-lg font-bold px-3 py-1 rounded",
+							getTimerColor(),
+							state.remainingSeconds <= 600 && "bg-destructive/10"
 						)}
 					>
 						<Clock className="h-5 w-5" />
@@ -368,6 +472,7 @@ export function ExamClient({
 
 								<Separator />
 
+								{/* 問題文 */}
 								<div className="prose prose-sm dark:prose-invert max-w-none">
 									<div
 										dangerouslySetInnerHTML={{
@@ -376,53 +481,74 @@ export function ExamClient({
 									/>
 								</div>
 
-								<div>
-									<h3 className="font-semibold mb-2">制約</h3>
-									<pre className="bg-muted p-3 rounded text-sm whitespace-pre-wrap">
+								{/* 制約 */}
+								<div className="bg-muted/50 rounded-lg p-4">
+									<h3 className="font-semibold mb-2 flex items-center gap-2">
+										<span className="bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded">
+											制約
+										</span>
+									</h3>
+									<pre className="text-sm whitespace-pre-wrap font-mono">
 										{currentProblem.constraints}
 									</pre>
 								</div>
 
-								<div>
-									<h3 className="font-semibold mb-2">入力形式</h3>
-									<pre className="bg-muted p-3 rounded text-sm">
-										{currentProblem.inputFormat}
-									</pre>
+								{/* 入出力形式 */}
+								<div className="grid grid-cols-2 gap-4">
+									<div className="bg-muted/50 rounded-lg p-4">
+										<h3 className="font-semibold mb-2 flex items-center gap-2">
+											<span className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
+												入力
+											</span>
+										</h3>
+										<pre className="text-sm font-mono">
+											{currentProblem.inputFormat}
+										</pre>
+									</div>
+									<div className="bg-muted/50 rounded-lg p-4">
+										<h3 className="font-semibold mb-2 flex items-center gap-2">
+											<span className="bg-green-500 text-white text-xs px-2 py-0.5 rounded">
+												出力
+											</span>
+										</h3>
+										<pre className="text-sm font-mono">
+											{currentProblem.outputFormat}
+										</pre>
+									</div>
 								</div>
 
+								{/* 入出力例 */}
 								<div>
-									<h3 className="font-semibold mb-2">出力形式</h3>
-									<pre className="bg-muted p-3 rounded text-sm">
-										{currentProblem.outputFormat}
-									</pre>
-								</div>
-
-								<div>
-									<h3 className="font-semibold mb-2">入出力例</h3>
+									<h3 className="font-semibold mb-3">入出力例</h3>
 									{currentProblem.examples.map((example, idx) => (
-										<div key={idx} className="mb-4">
-											<div className="grid grid-cols-2 gap-4">
-												<div>
-													<p className="text-sm text-muted-foreground mb-1">
-														入力例 {idx + 1}
+										<div key={idx} className="mb-4 border rounded-lg overflow-hidden">
+											<div className="bg-muted/50 px-3 py-1 text-sm font-medium border-b">
+												例 {idx + 1}
+											</div>
+											<div className="grid grid-cols-2 divide-x">
+												<div className="p-3">
+													<p className="text-xs text-muted-foreground mb-1 uppercase tracking-wide">
+														入力
 													</p>
-													<pre className="bg-muted p-3 rounded text-sm">
+													<pre className="bg-muted p-2 rounded text-sm font-mono">
 														{example.input}
 													</pre>
 												</div>
-												<div>
-													<p className="text-sm text-muted-foreground mb-1">
-														出力例 {idx + 1}
+												<div className="p-3">
+													<p className="text-xs text-muted-foreground mb-1 uppercase tracking-wide">
+														出力
 													</p>
-													<pre className="bg-muted p-3 rounded text-sm">
+													<pre className="bg-muted p-2 rounded text-sm font-mono">
 														{example.output}
 													</pre>
 												</div>
 											</div>
 											{example.explanation && (
-												<p className="text-sm text-muted-foreground mt-2">
-													説明: {example.explanation}
-												</p>
+												<div className="px-3 py-2 bg-muted/30 border-t">
+													<p className="text-sm text-muted-foreground">
+														<span className="font-medium">説明:</span> {example.explanation}
+													</p>
+												</div>
 											)}
 										</div>
 									))}
@@ -435,28 +561,68 @@ export function ExamClient({
 				{/* 右側: コードエディタ */}
 				<div className="flex w-1/2 flex-col">
 					{/* エディタヘッダー */}
-					<div className="flex items-center justify-between border-b p-2">
-						<Select
-							value={currentSubmission?.language ?? "javascript"}
-							onValueChange={(value) =>
-								dispatch({
-									type: "UPDATE_LANGUAGE",
-									problemId: state.currentProblemId,
-									language: value,
-								})
-							}
-						>
-							<SelectTrigger className="w-40">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{LANGUAGES.map((lang) => (
-									<SelectItem key={lang.value} value={lang.value}>
-										{lang.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
+					<div className="flex items-center justify-between border-b p-2 gap-2">
+						<div className="flex items-center gap-2">
+							{/* 言語選択 */}
+							<Select
+								value={currentSubmission?.language ?? "javascript"}
+								onValueChange={(value) =>
+									dispatch({
+										type: "UPDATE_LANGUAGE",
+										problemId: state.currentProblemId,
+										language: value,
+									})
+								}
+							>
+								<SelectTrigger className="w-36">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{LANGUAGES.map((lang) => (
+										<SelectItem key={lang.value} value={lang.value}>
+											{lang.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+
+							{/* フォントサイズ */}
+							<div className="flex items-center gap-1 border rounded-md">
+								<Button
+									variant="ghost"
+									size="icon"
+									className="h-8 w-8"
+									onClick={() => changeFontSize(-2)}
+									disabled={state.editorFontSize <= EDITOR_FONT_SIZE.MIN}
+								>
+									<Minus className="h-3 w-3" />
+								</Button>
+								<span className="text-xs w-8 text-center">{state.editorFontSize}</span>
+								<Button
+									variant="ghost"
+									size="icon"
+									className="h-8 w-8"
+									onClick={() => changeFontSize(2)}
+									disabled={state.editorFontSize >= EDITOR_FONT_SIZE.MAX}
+								>
+									<Plus className="h-3 w-3" />
+								</Button>
+							</div>
+
+							{/* テーマ切り替え */}
+							<Button
+								variant="ghost"
+								size="icon"
+								className="h-8 w-8"
+								onClick={() => dispatch({ type: "TOGGLE_THEME" })}
+							>
+								{state.editorTheme === "vs-dark" ? (
+									<Sun className="h-4 w-4" />
+								) : (
+									<Moon className="h-4 w-4" />
+								)}
+							</Button>
+						</div>
 
 						<Button variant="outline" size="sm" onClick={handleSave}>
 							<Save className="mr-2 h-4 w-4" />
@@ -477,15 +643,33 @@ export function ExamClient({
 									code: value ?? "",
 								})
 							}
-							theme="vs-dark"
+							theme={state.editorTheme}
 							options={{
 								minimap: { enabled: false },
-								fontSize: 14,
+								fontSize: state.editorFontSize,
 								tabSize: 2,
 								automaticLayout: true,
 								scrollBeyondLastLine: false,
+								wordWrap: "on",
+								lineNumbers: "on",
+								renderLineHighlight: "line",
+								cursorBlinking: "smooth",
+								smoothScrolling: true,
 							}}
 						/>
+					</div>
+
+					{/* エディタフッター */}
+					<div className="border-t px-3 py-1.5 flex items-center justify-between text-xs text-muted-foreground">
+						<span>
+							{state.editorTheme === "vs-dark" ? "ダーク" : "ライト"}テーマ
+						</span>
+						<span>
+							{state.saveStatus === "saved" && "✓ 保存済み"}
+							{state.saveStatus === "saving" && "保存中..."}
+							{state.saveStatus === "idle" && "30秒ごとに自動保存"}
+							{state.saveStatus === "error" && "⚠ 保存エラー"}
+						</span>
 					</div>
 				</div>
 			</div>
@@ -501,6 +685,23 @@ export function ExamClient({
 							残り時間: {formatTime(state.remainingSeconds)}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					<div className="my-4 space-y-2">
+						{problems.map((problem) => (
+							<div key={problem.id} className="flex items-center gap-2 text-sm">
+								{hasAnswer(problem.id) ? (
+									<CheckCircle className="h-4 w-4 text-green-500" />
+								) : (
+									<Circle className="h-4 w-4 text-muted-foreground" />
+								)}
+								<span>問題{problem.id}: {problem.title}</span>
+								{!hasAnswer(problem.id) && (
+									<Badge variant="outline" className="text-orange-500 border-orange-500">
+										未回答
+									</Badge>
+								)}
+							</div>
+						))}
+					</div>
 					<AlertDialogFooter>
 						<AlertDialogCancel>キャンセル</AlertDialogCancel>
 						<AlertDialogAction onClick={handleSubmit}>

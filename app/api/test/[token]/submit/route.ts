@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { validateToken } from "@/lib/services/token-service";
-import { submitAll } from "@/lib/services/submission-service";
+import { submitAll, autoSubmitOnTimeout } from "@/lib/services/submission-service";
+import { db } from "@/db";
+import { candidates } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+// テスト制限時間（100分 = 6000秒）
+const TEST_DURATION_SECONDS = 100 * 60;
 
 export async function POST(
 	request: Request,
@@ -32,8 +38,27 @@ export async function POST(
 		);
 	}
 
-	// テストを提出
-	const result = await submitAll(validation.data.id);
+	const candidateId = validation.data.id;
+
+	// 候補者の開始時刻を取得して時間超過チェック
+	const [candidate] = await db
+		.select()
+		.from(candidates)
+		.where(eq(candidates.id, candidateId));
+
+	let isTimeExpired = false;
+	if (candidate?.startedAt) {
+		const elapsedSeconds = Math.floor(
+			(Date.now() - candidate.startedAt.getTime()) / 1000
+		);
+		isTimeExpired = elapsedSeconds >= TEST_DURATION_SECONDS;
+	}
+
+	// 時間超過の場合は自動提出として処理（強制提出）
+	// 時間内の場合は通常の提出として処理
+	const result = isTimeExpired
+		? await autoSubmitOnTimeout(candidateId)
+		: await submitAll(candidateId);
 
 	if (!result.success) {
 		const error = result.error;
@@ -60,5 +85,6 @@ export async function POST(
 		success: true,
 		submittedAt: new Date().toISOString(),
 		redirectUrl: `/test/${token}/complete`,
+		isTimeExpired,
 	});
 }

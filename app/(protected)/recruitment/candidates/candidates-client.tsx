@@ -39,6 +39,7 @@ interface Candidate {
 	email: string;
 	status: string;
 	score: number | null;
+	autoSubmitted: boolean;
 	startedAt: string | null;
 	submittedAt: string | null;
 	createdAt: string;
@@ -316,7 +317,12 @@ export function CandidatesClient() {
 									<TableCell className="font-medium">{candidate.name}</TableCell>
 									<TableCell>{candidate.email}</TableCell>
 									<TableCell>
-										<StatusBadge status={candidate.status} />
+										<div className="flex items-center gap-1">
+											<StatusBadge status={candidate.status} />
+											{candidate.autoSubmitted && (
+												<span className="text-xs text-orange-600">(自動)</span>
+											)}
+										</div>
 									</TableCell>
 									<TableCell>
 										{candidate.score !== null ? `${candidate.score}点` : "-"}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/admin-auth";
-import { createCandidate } from "@/lib/services/token-service";
+import { createCandidate, processExpiredCandidates } from "@/lib/services/token-service";
 import { sendInvitationEmail } from "@/lib/services/email-service";
 import { db } from "@/db";
 import { candidates } from "@/db/schema";
@@ -18,6 +18,13 @@ const createCandidateSchema = z.object({
 export async function GET(request: Request) {
 	const auth = await requireAdminAuth();
 	if (!auth.authorized) return auth.response;
+
+	// 時間切れ候補者の自動提出処理
+	try {
+		await processExpiredCandidates();
+	} catch (error) {
+		console.error("Failed to process expired candidates:", error);
+	}
 
 	const { searchParams } = new URL(request.url);
 	const search = searchParams.get("search") || "";
@@ -78,6 +85,7 @@ export async function GET(request: Request) {
 			email: c.email,
 			status: c.status,
 			score: c.score,
+			autoSubmitted: c.autoSubmitted,
 			startedAt: c.startedAt,
 			submittedAt: c.submittedAt,
 			createdAt: c.createdAt,

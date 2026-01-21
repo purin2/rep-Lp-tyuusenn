@@ -12,6 +12,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import Link from "next/link";
+import { AdminHeader } from "@/components/admin-header";
 
 export default async function ProblemsPage() {
 	const problemList = await db.query.problems.findMany({
@@ -19,12 +20,19 @@ export default async function ProblemsPage() {
 	});
 
 	return (
-		<div className="flex flex-1 flex-col gap-4 p-4">
-			<div className="flex items-center justify-between">
-				<h1 className="text-2xl font-bold">問題管理</h1>
-			</div>
+		<>
+			<AdminHeader
+				breadcrumbs={[
+					{ label: "採用テスト", href: "/recruitment" },
+					{ label: "問題管理" },
+				]}
+			/>
+			<div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+				<div className="flex items-center justify-between">
+					<h1 className="text-2xl font-bold">問題管理</h1>
+				</div>
 
-			<Card>
+				<Card>
 				<CardHeader>
 					<CardTitle>問題一覧</CardTitle>
 					<CardDescription>
@@ -74,6 +82,7 @@ export default async function ProblemsPage() {
 					</Table>
 				</CardContent>
 			</Card>
-		</div>
+			</div>
+		</>
 	);
 }

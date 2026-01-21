@@ -12,10 +12,12 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:setup-trigger": "tsx db/setup-trigger.ts",
-    "db:sync-users": "tsx db/sync-auth-users.ts"
+    "db:sync-users": "tsx db/sync-auth-users.ts",
+    "db:seed-problems": "tsx db/seed-problems.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
+    "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",

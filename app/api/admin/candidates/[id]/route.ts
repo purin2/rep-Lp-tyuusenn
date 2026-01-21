@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { candidates, submissions, activityLogs } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { getCandidateScores } from "@/lib/services/scoring-service";
+import { processExpiredCandidate } from "@/lib/services/token-service";
 
 // GET /api/admin/candidates/[id] - 候補者詳細取得
 export async function GET(
@@ -14,6 +15,13 @@ export async function GET(
 	if (!auth.authorized) return auth.response;
 
 	const { id } = await params;
+
+	// 時間切れの場合は自動提出処理
+	try {
+		await processExpiredCandidate(id);
+	} catch (error) {
+		console.error("Failed to process expired candidate:", error);
+	}
 
 	// 候補者を取得
 	const candidate = await db.query.candidates.findFirst({
@@ -50,6 +58,7 @@ export async function GET(
 			email: candidate.email,
 			status: candidate.status,
 			score: candidate.score,
+			autoSubmitted: candidate.autoSubmitted,
 			startedAt: candidate.startedAt,
 			submittedAt: candidate.submittedAt,
 			tokenExpiresAt: candidate.tokenExpiresAt,

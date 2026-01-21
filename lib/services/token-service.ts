@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, and, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { candidates, type Candidate } from "@/db/schema";
 
@@ -189,4 +189,104 @@ function createTestSession(candidate: Candidate): TestSession {
  */
 export function getTestDurationSeconds(): number {
 	return TEST_DURATION_SECONDS;
+}
+
+// ============================================
+// 時間切れ自動提出処理
+// ============================================
+
+/**
+ * 候補者が時間切れかどうかを判定
+ */
+export function isExpired(candidate: Candidate): boolean {
+	// 未開始または既に提出済みの場合は時間切れではない
+	if (candidate.status !== "in_progress" || !candidate.startedAt) {
+		return false;
+	}
+
+	const now = new Date();
+	const expirationTime = new Date(
+		candidate.startedAt.getTime() + TEST_DURATION_SECONDS * 1000
+	);
+
+	return now > expirationTime;
+}
+
+/**
+ * 特定の候補者が時間切れの場合、自動提出処理を実行
+ * @returns 自動提出されたかどうか
+ */
+export async function processExpiredCandidate(
+	candidateId: string
+): Promise<boolean> {
+	const candidate = await db.query.candidates.findFirst({
+		where: eq(candidates.id, candidateId),
+	});
+
+	if (!candidate || !isExpired(candidate)) {
+		return false;
+	}
+
+	// submittedAt を startedAt + 100分 に設定
+	const submittedAt = new Date(
+		candidate.startedAt!.getTime() + TEST_DURATION_SECONDS * 1000
+	);
+
+	await db
+		.update(candidates)
+		.set({
+			status: "submitted",
+			submittedAt,
+			autoSubmitted: true,
+		})
+		.where(eq(candidates.id, candidateId));
+
+	return true;
+}
+
+/**
+ * 時間切れの候補者を一括で自動提出状態に変更
+ * @returns 自動提出された候補者のID配列
+ */
+export async function processExpiredCandidates(): Promise<string[]> {
+	const now = new Date();
+	const cutoffTime = new Date(now.getTime() - TEST_DURATION_SECONDS * 1000);
+
+	// 時間切れの候補者を検索
+	const expiredCandidates = await db
+		.select({ id: candidates.id, startedAt: candidates.startedAt })
+		.from(candidates)
+		.where(
+			and(
+				eq(candidates.status, "in_progress"),
+				isNotNull(candidates.startedAt),
+				lt(candidates.startedAt, cutoffTime)
+			)
+		);
+
+	if (expiredCandidates.length === 0) {
+		return [];
+	}
+
+	const updatedIds: string[] = [];
+
+	// 各候補者を個別に更新（submittedAt を正確に設定するため）
+	for (const candidate of expiredCandidates) {
+		const submittedAt = new Date(
+			candidate.startedAt!.getTime() + TEST_DURATION_SECONDS * 1000
+		);
+
+		await db
+			.update(candidates)
+			.set({
+				status: "submitted",
+				submittedAt,
+				autoSubmitted: true,
+			})
+			.where(eq(candidates.id, candidate.id));
+
+		updatedIds.push(candidate.id);
+	}
+
+	return updatedIds;
 }

@@ -22,6 +22,13 @@
       "when": 1768905163541,
       "tag": "0002_married_madame_hydra",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1769015248026,
+      "tag": "0003_spooky_spot",
+      "breakpoints": true
     }
   ]
 }

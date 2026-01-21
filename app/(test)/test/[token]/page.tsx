@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { validateToken } from "@/lib/services/token-service";
+import { validateToken, isExpired, processExpiredCandidate } from "@/lib/services/token-service";
 import { TestStartClient } from "./test-start-client";
 
 interface PageProps {
@@ -44,6 +44,12 @@ export default async function TestStartPage({ params }: PageProps) {
 	}
 
 	const candidate = result.data;
+
+	// 時間切れの場合は自動提出して完了画面へリダイレクト
+	if (candidate.status === "in_progress" && isExpired(candidate)) {
+		await processExpiredCandidate(candidate.id);
+		redirect(`/test/${token}/complete`);
+	}
 
 	// 既にテスト進行中の場合は試験画面にリダイレクト
 	if (candidate.status === "in_progress") {

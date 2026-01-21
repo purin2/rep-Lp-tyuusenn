@@ -1,0 +1,1 @@
+ALTER TABLE "candidates" ADD COLUMN "auto_submitted" boolean DEFAULT false NOT NULL;

@@ -52,6 +52,7 @@ export const candidates = pgTable(
 		submittedAt: timestamp("submitted_at", { withTimezone: true }),
 		tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }).notNull(),
 		score: integer("score"),
+		autoSubmitted: boolean("auto_submitted").notNull().default(false),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),

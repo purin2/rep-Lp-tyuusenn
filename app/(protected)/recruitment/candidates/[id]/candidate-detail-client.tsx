@@ -204,6 +204,11 @@ export function CandidateDetailClient({
 						<p className="text-muted-foreground">{candidate.email}</p>
 					</div>
 					<StatusBadge status={candidate.status} />
+					{candidate.autoSubmitted && (
+						<Badge variant="outline" className="text-orange-600 border-orange-600">
+							自動提出
+						</Badge>
+					)}
 				</div>
 				<div className="flex gap-2">
 					<Button

@@ -11,15 +11,15 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Building2, Users } from "lucide-react"
+import { UserPlus, Users } from "lucide-react"
 import { db } from "@/db"
-import { users, clients } from "@/db/schema"
+import { users, candidates } from "@/db/schema"
 import { count } from "drizzle-orm"
 
 export default async function DashboardPage() {
-  const [[usersCount], [clientsCount]] = await Promise.all([
+  const [[usersCount], [candidatesCount]] = await Promise.all([
     db.select({ count: count() }).from(users),
-    db.select({ count: count() }).from(clients),
+    db.select({ count: count() }).from(candidates),
   ])
 
   return (
@@ -51,13 +51,13 @@ export default async function DashboardPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                クライアント数
+                候補者数
               </CardTitle>
-              <Building2 className="text-muted-foreground size-4" />
+              <UserPlus className="text-muted-foreground size-4" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{clientsCount.count}</div>
-              <CardDescription>登録済みクライアント</CardDescription>
+              <div className="text-2xl font-bold">{candidatesCount.count}</div>
+              <CardDescription>登録済み候補者</CardDescription>
             </CardContent>
           </Card>
           <Card>

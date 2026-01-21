@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/admin-auth";
 import { createCandidate } from "@/lib/services/token-service";
+import { sendInvitationEmail } from "@/lib/services/email-service";
 import { db } from "@/db";
 import { candidates } from "@/db/schema";
 import { desc, asc, ilike, eq, or } from "drizzle-orm";
@@ -10,6 +11,7 @@ const createCandidateSchema = z.object({
 	name: z.string().min(1, "名前は必須です"),
 	email: z.string().email("有効なメールアドレスを入力してください"),
 	expiryDays: z.number().min(1).max(365).optional(),
+	sendEmail: z.boolean().optional(),
 });
 
 // GET /api/admin/candidates - 候補者一覧取得
@@ -116,13 +118,27 @@ export async function POST(request: Request) {
 		);
 	}
 
-	const { name, email, expiryDays } = parseResult.data;
+	const { name, email, expiryDays, sendEmail: shouldSendEmail } = parseResult.data;
 
 	const candidate = await createCandidate(name, email, expiryDays);
 
 	// テストURLを生成
 	const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
 	const testUrl = `${baseUrl}/test/${candidate.token}`;
+
+	// メール送信（オプション）
+	let emailResult: { sent: boolean; error?: string } = { sent: false };
+	if (shouldSendEmail) {
+		const result = await sendInvitationEmail({
+			candidateName: name,
+			candidateEmail: email,
+			testUrl,
+		});
+		emailResult = {
+			sent: result.success,
+			error: result.error,
+		};
+	}
 
 	return NextResponse.json({
 		candidate: {
@@ -134,5 +150,6 @@ export async function POST(request: Request) {
 			tokenExpiresAt: candidate.tokenExpiresAt,
 		},
 		testUrl,
+		email: emailResult,
 	});
 }

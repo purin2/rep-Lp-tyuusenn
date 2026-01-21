@@ -252,41 +252,23 @@ export async function processExpiredCandidates(): Promise<string[]> {
 	const now = new Date();
 	const cutoffTime = new Date(now.getTime() - TEST_DURATION_SECONDS * 1000);
 
-	// 時間切れの候補者を検索
-	const expiredCandidates = await db
-		.select({ id: candidates.id, startedAt: candidates.startedAt })
-		.from(candidates)
+	// 時間切れの候補者を一括更新
+	// submittedAt は started_at + 100分 として SQL で計算
+	const updated = await db
+		.update(candidates)
+		.set({
+			status: "submitted",
+			submittedAt: sql`${candidates.startedAt} + INTERVAL '${sql.raw(String(TEST_DURATION_SECONDS))} seconds'`,
+			autoSubmitted: true,
+		})
 		.where(
 			and(
 				eq(candidates.status, "in_progress"),
 				isNotNull(candidates.startedAt),
 				lt(candidates.startedAt, cutoffTime)
 			)
-		);
+		)
+		.returning({ id: candidates.id });
 
-	if (expiredCandidates.length === 0) {
-		return [];
-	}
-
-	const updatedIds: string[] = [];
-
-	// 各候補者を個別に更新（submittedAt を正確に設定するため）
-	for (const candidate of expiredCandidates) {
-		const submittedAt = new Date(
-			candidate.startedAt!.getTime() + TEST_DURATION_SECONDS * 1000
-		);
-
-		await db
-			.update(candidates)
-			.set({
-				status: "submitted",
-				submittedAt,
-				autoSubmitted: true,
-			})
-			.where(eq(candidates.id, candidate.id));
-
-		updatedIds.push(candidate.id);
-	}
-
-	return updatedIds;
+	return updated.map((row) => row.id);
 }

@@ -92,7 +92,11 @@ const LANGUAGES = [
 	{ value: "rust", label: "Rust" },
 ];
 
-const FONT_SIZES = [12, 14, 16, 18, 20];
+const EDITOR_FONT_SIZE = {
+	MIN: 12,
+	MAX: 24,
+	DEFAULT: 14,
+} as const;
 
 function examReducer(state: ExamState, action: ExamAction): ExamState {
 	switch (action.type) {
@@ -170,7 +174,7 @@ export function ExamClient({
 		remainingSeconds: session.remainingSeconds,
 		saveStatus: "idle",
 		isSubmitting: false,
-		editorFontSize: 14,
+		editorFontSize: EDITOR_FONT_SIZE.DEFAULT,
 		editorTheme: "vs-dark",
 		shown10MinWarning: session.remainingSeconds <= 600,
 		shown5MinWarning: session.remainingSeconds <= 300,
@@ -343,7 +347,10 @@ export function ExamClient({
 
 	// フォントサイズ変更
 	const changeFontSize = (delta: number) => {
-		const newSize = Math.max(12, Math.min(24, state.editorFontSize + delta));
+		const newSize = Math.max(
+			EDITOR_FONT_SIZE.MIN,
+			Math.min(EDITOR_FONT_SIZE.MAX, state.editorFontSize + delta)
+		);
 		dispatch({ type: "SET_FONT_SIZE", size: newSize });
 	};
 
@@ -586,7 +593,7 @@ export function ExamClient({
 									size="icon"
 									className="h-8 w-8"
 									onClick={() => changeFontSize(-2)}
-									disabled={state.editorFontSize <= 12}
+									disabled={state.editorFontSize <= EDITOR_FONT_SIZE.MIN}
 								>
 									<Minus className="h-3 w-3" />
 								</Button>
@@ -596,7 +603,7 @@ export function ExamClient({
 									size="icon"
 									className="h-8 w-8"
 									onClick={() => changeFontSize(2)}
-									disabled={state.editorFontSize >= 24}
+									disabled={state.editorFontSize >= EDITOR_FONT_SIZE.MAX}
 								>
 									<Plus className="h-3 w-3" />
 								</Button>

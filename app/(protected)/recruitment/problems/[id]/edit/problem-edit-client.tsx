@@ -243,12 +243,8 @@ export function ProblemEditClient({ problem }: ProblemEditClientProps) {
 							<CardContent className="space-y-4">
 								<div>
 									<h3 className="font-semibold mb-2">問題文</h3>
-									<div className="prose prose-sm dark:prose-invert max-w-none bg-muted p-4 rounded">
-										<div
-											dangerouslySetInnerHTML={{
-												__html: description.replace(/\n/g, "<br />"),
-											}}
-										/>
+									<div className="prose prose-sm dark:prose-invert max-w-none bg-muted p-4 rounded whitespace-pre-wrap">
+										{description || "(未設定)"}
 									</div>
 								</div>
 

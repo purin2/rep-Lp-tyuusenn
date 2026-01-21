@@ -5,6 +5,7 @@ import { candidates } from "@/db/schema";
 import { eq, desc, count, avg } from "drizzle-orm";
 import { Users, UserCheck, Clock, Trophy } from "lucide-react";
 import Link from "next/link";
+import { AdminHeader } from "@/components/admin-header";
 
 export default async function RecruitmentDashboardPage() {
 	// 統計データを取得
@@ -48,12 +49,19 @@ export default async function RecruitmentDashboardPage() {
 	});
 
 	return (
-		<div className="flex flex-1 flex-col gap-4 p-4">
-			<div className="flex items-center justify-between">
-				<h1 className="text-2xl font-bold">採用テスト ダッシュボード</h1>
-			</div>
+		<>
+			<AdminHeader
+				breadcrumbs={[
+					{ label: "採用テスト", href: "/recruitment" },
+					{ label: "ダッシュボード" },
+				]}
+			/>
+			<div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+				<div className="flex items-center justify-between">
+					<h1 className="text-2xl font-bold">採用テスト ダッシュボード</h1>
+				</div>
 
-			{/* 統計カード */}
+				{/* 統計カード */}
 			<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -157,7 +165,8 @@ export default async function RecruitmentDashboardPage() {
 					)}
 				</CardContent>
 			</Card>
-		</div>
+			</div>
+		</>
 	);
 }
 

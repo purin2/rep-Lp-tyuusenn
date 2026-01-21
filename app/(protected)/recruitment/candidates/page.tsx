@@ -1,17 +1,26 @@
 import { Suspense } from "react";
 import { CandidatesClient } from "./candidates-client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminHeader } from "@/components/admin-header";
 
 export default function CandidatesPage() {
 	return (
-		<div className="flex flex-1 flex-col gap-4 p-4">
-			<div className="flex items-center justify-between">
-				<h1 className="text-2xl font-bold">候補者管理</h1>
+		<>
+			<AdminHeader
+				breadcrumbs={[
+					{ label: "採用テスト", href: "/recruitment" },
+					{ label: "候補者管理" },
+				]}
+			/>
+			<div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+				<div className="flex items-center justify-between">
+					<h1 className="text-2xl font-bold">候補者管理</h1>
+				</div>
+				<Suspense fallback={<CandidatesLoading />}>
+					<CandidatesClient />
+				</Suspense>
 			</div>
-			<Suspense fallback={<CandidatesLoading />}>
-				<CandidatesClient />
-			</Suspense>
-		</div>
+		</>
 	);
 }
 

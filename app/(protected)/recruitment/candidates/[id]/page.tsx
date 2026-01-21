@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { candidates, submissions, activityLogs, problems } from "@/db/schema";
 import { eq, desc, asc } from "drizzle-orm";
 import { CandidateDetailClient } from "./candidate-detail-client";
+import { AdminHeader } from "@/components/admin-header";
 
 interface PageProps {
 	params: Promise<{ id: string }>;
@@ -38,11 +39,20 @@ export default async function CandidateDetailPage({ params }: PageProps) {
 	});
 
 	return (
-		<CandidateDetailClient
-			candidate={candidate}
-			submissions={candidateSubmissions}
-			problems={problemList}
-			activityLogs={logs}
-		/>
+		<>
+			<AdminHeader
+				breadcrumbs={[
+					{ label: "採用テスト", href: "/recruitment" },
+					{ label: "候補者管理", href: "/recruitment/candidates" },
+					{ label: candidate.name },
+				]}
+			/>
+			<CandidateDetailClient
+				candidate={candidate}
+				submissions={candidateSubmissions}
+				problems={problemList}
+				activityLogs={logs}
+			/>
+		</>
 	);
 }

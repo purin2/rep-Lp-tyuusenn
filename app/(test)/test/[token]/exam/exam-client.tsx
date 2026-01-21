@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useReducer } from "react";
+import { useState, useEffect, useCallback, useReducer, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
@@ -161,6 +161,7 @@ export function ExamClient({
 	const router = useRouter();
 	const [showSubmitDialog, setShowSubmitDialog] = useState(false);
 	const [showTimeWarning, setShowTimeWarning] = useState<"10min" | "5min" | null>(null);
+	const scrollAreaRef = useRef<HTMLDivElement>(null);
 
 	// 初期状態を設定
 	const initialState: ExamState = {
@@ -230,6 +231,13 @@ export function ExamClient({
 			handleSubmit();
 		}
 	}, [state.remainingSeconds, state.isSubmitting]);
+
+	// 問題切替時のスクロールリセット
+	useEffect(() => {
+		if (scrollAreaRef.current) {
+			scrollAreaRef.current.scrollTop = 0;
+		}
+	}, [state.currentProblemId]);
 
 	// 自動保存（30秒ごと）
 	useEffect(() => {
@@ -429,7 +437,7 @@ export function ExamClient({
 			{/* メインコンテンツ */}
 			<div className="flex flex-1 overflow-hidden">
 				{/* 左側: 問題一覧と問題文 */}
-				<div className="flex w-1/2 flex-col border-r">
+				<div className="flex w-1/2 flex-col border-r overflow-hidden">
 					{/* 問題タブ */}
 					<div className="border-b p-2">
 						<Tabs
@@ -458,8 +466,10 @@ export function ExamClient({
 					</div>
 
 					{/* 問題文 */}
-					<ScrollArea className="flex-1 p-4">
-						{currentProblem && (
+					<div className="flex-1 min-h-0 overflow-hidden">
+						<ScrollArea className="h-full" viewportRef={scrollAreaRef}>
+							<div className="p-4">
+								{currentProblem && (
 							<div className="space-y-4">
 								<div>
 									<h2 className="text-xl font-bold">
@@ -553,13 +563,15 @@ export function ExamClient({
 										</div>
 									))}
 								</div>
+								</div>
+							)}
 							</div>
-						)}
-					</ScrollArea>
+						</ScrollArea>
+					</div>
 				</div>
 
 				{/* 右側: コードエディタ */}
-				<div className="flex w-1/2 flex-col">
+				<div className="flex w-1/2 flex-col overflow-hidden">
 					{/* エディタヘッダー */}
 					<div className="flex items-center justify-between border-b p-2 gap-2">
 						<div className="flex items-center gap-2">
@@ -631,7 +643,7 @@ export function ExamClient({
 					</div>
 
 					{/* Monaco Editor */}
-					<div className="flex-1">
+					<div className="flex-1 min-h-0">
 						<MonacoEditor
 							height="100%"
 							language={getMonacoLanguage(currentSubmission?.language ?? "javascript")}

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Progress } from "@/components/ui/progress";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -21,7 +22,23 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ArrowLeft, Save, Trash2, AlertTriangle } from "lucide-react";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+	ArrowLeft,
+	Save,
+	Trash2,
+	AlertTriangle,
+	Play,
+	CheckCircle,
+	XCircle,
+	ChevronDown,
+	Loader2,
+	Zap,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { Candidate, Submission, Problem, ActivityLog } from "@/db/schema";
 
@@ -38,9 +55,22 @@ interface Props {
 	activityLogs: ActivityLog[];
 }
 
-const PROBLEM_POINTS: Record<string, number> = {
-	A: 100, B: 100, C: 150, D: 150, E: 200, F: 200, G: 200,
-};
+interface AutoScoreResult {
+	success: boolean;
+	candidateId: string;
+	candidateName: string;
+	totalScore: number;
+	maxScore: number;
+	problemResults: {
+		problemId: string;
+		title: string;
+		earnedPoints: number;
+		maxPoints: number;
+		passedCount: number;
+		totalCount: number;
+	}[];
+	executedAt: string;
+}
 
 export function CandidateDetailClient({
 	candidate,
@@ -60,11 +90,44 @@ export function CandidateDetailClient({
 	});
 	const [isSaving, setIsSaving] = useState(false);
 	const [selectedProblem, setSelectedProblem] = useState(problems[0]?.id ?? "A");
+	const [isAutoScoring, setIsAutoScoring] = useState(false);
+	const [autoScoreResult, setAutoScoreResult] = useState<AutoScoreResult | null>(null);
 
 	// 回答をマップに変換
 	const submissionMap = Object.fromEntries(
 		submissions.map((s) => [s.problemId, s])
 	);
+
+	// 自動採点を実行
+	const handleAutoScore = async () => {
+		setIsAutoScoring(true);
+		try {
+			const response = await fetch(`/api/admin/candidates/${candidate.id}/auto-score`, {
+				method: "POST",
+			});
+
+			if (response.ok) {
+				const result = await response.json();
+				setAutoScoreResult(result);
+				// 自動採点結果をスコアに反映
+				result.problemResults.forEach((pr: AutoScoreResult["problemResults"][0]) => {
+					setScores((prev) => ({
+						...prev,
+						[pr.problemId]: pr.earnedPoints,
+					}));
+				});
+				toast.success("自動採点が完了しました");
+				router.refresh();
+			} else {
+				const error = await response.json();
+				toast.error(error.message || "自動採点に失敗しました");
+			}
+		} catch (error) {
+			toast.error("自動採点に失敗しました");
+		} finally {
+			setIsAutoScoring(false);
+		}
+	};
 
 	// スコアを保存
 	const handleSaveScores = async () => {
@@ -115,10 +178,18 @@ export function CandidateDetailClient({
 
 	// 合計スコアを計算
 	const totalScore = Object.values(scores).reduce((sum, s) => sum + s, 0);
-	const maxScore = Object.values(PROBLEM_POINTS).reduce((sum, p) => sum + p, 0);
+	const maxScore = problems.reduce((sum, p) => sum + p.points, 0);
+
+	// 自動採点スコア合計
+	const totalAutoScore = submissions.reduce((sum, s) => sum + (s.autoScore ?? 0), 0);
 
 	const currentSubmission = submissionMap[selectedProblem];
 	const currentProblem = problems.find((p) => p.id === selectedProblem);
+
+	// 自動採点結果から現在の問題の結果を取得
+	const currentAutoResult = autoScoreResult?.problemResults.find(
+		(pr) => pr.problemId === selectedProblem
+	);
 
 	return (
 		<div className="flex flex-1 flex-col gap-4 p-4">
@@ -135,6 +206,23 @@ export function CandidateDetailClient({
 					<StatusBadge status={candidate.status} />
 				</div>
 				<div className="flex gap-2">
+					<Button
+						variant="outline"
+						onClick={handleAutoScore}
+						disabled={isAutoScoring || candidate.status !== "submitted"}
+					>
+						{isAutoScoring ? (
+							<>
+								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+								採点中...
+							</>
+						) : (
+							<>
+								<Zap className="mr-2 h-4 w-4" />
+								自動採点を実行
+							</>
+						)}
+					</Button>
 					<Button onClick={handleSaveScores} disabled={isSaving}>
 						<Save className="mr-2 h-4 w-4" />
 						{isSaving ? "保存中..." : "スコアを保存"}
@@ -195,34 +283,92 @@ export function CandidateDetailClient({
 					<Card>
 						<CardHeader>
 							<CardTitle>採点</CardTitle>
-							<CardDescription>
-								合計: {totalScore} / {maxScore} 点
+							<CardDescription className="space-y-1">
+								<div className="flex justify-between">
+									<span>手動スコア:</span>
+									<span className="font-medium">{totalScore} / {maxScore} 点</span>
+								</div>
+								{totalAutoScore > 0 && (
+									<div className="flex justify-between text-blue-600">
+										<span>自動スコア:</span>
+										<span className="font-medium">{totalAutoScore} / {maxScore} 点</span>
+									</div>
+								)}
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							{problems.map((problem) => (
-								<div key={problem.id} className="space-y-2">
-									<div className="flex items-center justify-between">
-										<Label>問題{problem.id}</Label>
-										<span className="text-xs text-muted-foreground">
-											/ {problem.points}点
-										</span>
-									</div>
-									<Input
-										type="number"
-										min={0}
-										max={problem.points}
-										value={scores[problem.id] ?? ""}
-										onChange={(e) => {
-											const value = parseInt(e.target.value) || 0;
-											setScores((prev) => ({
-												...prev,
-												[problem.id]: Math.min(Math.max(0, value), problem.points),
-											}));
-										}}
-									/>
-								</div>
-							))}
+							{problems.map((problem) => {
+								const submission = submissionMap[problem.id];
+								const autoScore = submission?.autoScore;
+								const problemAutoResult = autoScoreResult?.problemResults.find(
+									(pr) => pr.problemId === problem.id
+								);
+
+								return (
+									<Collapsible key={problem.id}>
+										<div className="space-y-2">
+											<div className="flex items-center justify-between">
+												<Label className="flex items-center gap-2">
+													問題{problem.id}
+													{problemAutoResult && (
+														<Badge
+															variant={problemAutoResult.passedCount === problemAutoResult.totalCount ? "default" : "secondary"}
+															className="text-xs"
+														>
+															{problemAutoResult.passedCount}/{problemAutoResult.totalCount}
+														</Badge>
+													)}
+												</Label>
+												<span className="text-xs text-muted-foreground">
+													/ {problem.points}点
+												</span>
+											</div>
+											<div className="flex items-center gap-2">
+												<Input
+													type="number"
+													min={0}
+													max={problem.points}
+													value={scores[problem.id] ?? ""}
+													onChange={(e) => {
+														const value = parseInt(e.target.value) || 0;
+														setScores((prev) => ({
+															...prev,
+															[problem.id]: Math.min(Math.max(0, value), problem.points),
+														}));
+													}}
+													className="flex-1"
+												/>
+												{autoScore !== null && autoScore !== undefined && (
+													<CollapsibleTrigger asChild>
+														<Button variant="ghost" size="sm" className="px-2">
+															<span className="text-xs text-blue-600 mr-1">
+																自動: {autoScore}
+															</span>
+															<ChevronDown className="h-3 w-3" />
+														</Button>
+													</CollapsibleTrigger>
+												)}
+											</div>
+											{problemAutoResult && (
+												<CollapsibleContent>
+													<div className="mt-2 p-2 bg-muted rounded text-xs space-y-1">
+														<div className="flex justify-between">
+															<span>テストケース:</span>
+															<span>
+																{problemAutoResult.passedCount} / {problemAutoResult.totalCount} 通過
+															</span>
+														</div>
+														<Progress
+															value={(problemAutoResult.passedCount / problemAutoResult.totalCount) * 100}
+															className="h-1"
+														/>
+													</div>
+												</CollapsibleContent>
+											)}
+										</div>
+									</Collapsible>
+								);
+							})}
 						</CardContent>
 					</Card>
 				</div>
@@ -245,20 +391,71 @@ export function CandidateDetailClient({
 						<TabsContent value="submissions" className="space-y-4">
 							{/* 問題選択 */}
 							<div className="flex gap-2">
-								{problems.map((problem) => (
-									<Button
-										key={problem.id}
-										variant={selectedProblem === problem.id ? "default" : "outline"}
-										size="sm"
-										onClick={() => setSelectedProblem(problem.id)}
-									>
-										{problem.id}
-										{submissionMap[problem.id]?.code && (
-											<span className="ml-1 text-xs">*</span>
-										)}
-									</Button>
-								))}
+								{problems.map((problem) => {
+									const submission = submissionMap[problem.id];
+									const hasAutoScore = submission?.autoScore !== null && submission?.autoScore !== undefined;
+									const autoResult = autoScoreResult?.problemResults.find(
+										(pr) => pr.problemId === problem.id
+									);
+									const isPerfect = autoResult && autoResult.passedCount === autoResult.totalCount;
+
+									return (
+										<Button
+											key={problem.id}
+											variant={selectedProblem === problem.id ? "default" : "outline"}
+											size="sm"
+											onClick={() => setSelectedProblem(problem.id)}
+											className="relative"
+										>
+											{problem.id}
+											{submission?.code && (
+												<span className="ml-1 text-xs">*</span>
+											)}
+											{hasAutoScore && (
+												<span className="absolute -top-1 -right-1">
+													{isPerfect ? (
+														<CheckCircle className="h-3 w-3 text-green-500" />
+													) : (
+														<XCircle className="h-3 w-3 text-orange-500" />
+													)}
+												</span>
+											)}
+										</Button>
+									);
+								})}
 							</div>
+
+							{/* 自動採点結果サマリー */}
+							{currentAutoResult && (
+								<Card className="bg-muted/50">
+									<CardContent className="py-3">
+										<div className="flex items-center justify-between">
+											<div className="flex items-center gap-4">
+												<div className="flex items-center gap-2">
+													{currentAutoResult.passedCount === currentAutoResult.totalCount ? (
+														<CheckCircle className="h-5 w-5 text-green-500" />
+													) : (
+														<XCircle className="h-5 w-5 text-orange-500" />
+													)}
+													<span className="font-medium">
+														テストケース: {currentAutoResult.passedCount} / {currentAutoResult.totalCount} 通過
+													</span>
+												</div>
+												<Progress
+													value={(currentAutoResult.passedCount / currentAutoResult.totalCount) * 100}
+													className="w-32 h-2"
+												/>
+											</div>
+											<div className="text-sm">
+												<span className="text-muted-foreground">自動スコア: </span>
+												<span className="font-bold text-blue-600">
+													{currentAutoResult.earnedPoints} / {currentAutoResult.maxPoints}点
+												</span>
+											</div>
+										</div>
+									</CardContent>
+								</Card>
+							)}
 
 							{/* 回答表示 */}
 							{currentSubmission?.code ? (
@@ -268,9 +465,16 @@ export function CandidateDetailClient({
 											<CardTitle className="text-sm">
 												{currentProblem?.title}
 											</CardTitle>
-											<Badge variant="outline">
-												{currentSubmission.language}
-											</Badge>
+											<div className="flex items-center gap-2">
+												<Badge variant="outline">
+													{currentSubmission.language}
+												</Badge>
+												{currentSubmission.autoScore !== null && (
+													<Badge variant="secondary">
+														自動: {currentSubmission.autoScore}点
+													</Badge>
+												)}
+											</div>
 										</div>
 									</CardHeader>
 									<CardContent className="p-0">

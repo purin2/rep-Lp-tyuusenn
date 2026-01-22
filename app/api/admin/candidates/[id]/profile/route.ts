@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminAuth } from "@/lib/admin-auth";
 import { db } from "@/db";
 import { candidates } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -14,6 +15,10 @@ export async function PATCH(
 	request: NextRequest,
 	{ params }: { params: Promise<{ id: string }> }
 ) {
+	// 認証チェック
+	const auth = await requireAdminAuth();
+	if (!auth.authorized) return auth.response;
+
 	try {
 		const { id } = await params;
 		const body = await request.json();

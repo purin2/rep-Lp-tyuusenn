@@ -50,6 +50,14 @@ export async function POST(
 			);
 		}
 
+		// テスト開始後は基本情報を変更不可
+		if (candidate.startedAt) {
+			return NextResponse.json(
+				{ message: "テスト開始後は基本情報を変更できません" },
+				{ status: 400 }
+			);
+		}
+
 		// 基本情報を更新
 		const { name, age, gender, phone } = parsed.data;
 

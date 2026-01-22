@@ -33,6 +33,7 @@ import {
 	Download,
 	Loader2,
 	X,
+	AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -51,6 +52,12 @@ interface ValidationError {
 	row: number;
 	field: string;
 	message: string;
+}
+
+interface DuplicateWarning {
+	row: number;
+	email: string;
+	existingName: string;
 }
 
 interface ImportResult {
@@ -88,6 +95,8 @@ export function CsvImportDialog({
 	const [step, setStep] = useState<"upload" | "preview" | "result">("upload");
 	const [parsedData, setParsedData] = useState<CsvRow[]>([]);
 	const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+	const [duplicateWarnings, setDuplicateWarnings] = useState<DuplicateWarning[]>([]);
+	const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
 	const [isImporting, setIsImporting] = useState(false);
 	const [sendEmail, setSendEmail] = useState(false);
 	const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -96,6 +105,8 @@ export function CsvImportDialog({
 		setStep("upload");
 		setParsedData([]);
 		setValidationErrors([]);
+		setDuplicateWarnings([]);
+		setIsCheckingDuplicates(false);
 		setIsImporting(false);
 		setSendEmail(false);
 		setImportResult(null);
@@ -124,6 +135,41 @@ export function CsvImportDialog({
 			return true;
 		} catch {
 			return false;
+		}
+	};
+
+	const checkDatabaseDuplicates = async (data: CsvRow[]): Promise<DuplicateWarning[]> => {
+		const validEmails = data
+			.map((row, idx) => ({ email: row.email?.trim().toLowerCase(), row: idx + 2 }))
+			.filter((item) => item.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email));
+
+		if (validEmails.length === 0) return [];
+
+		try {
+			const response = await fetch("/api/admin/candidates/check-duplicates", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ emails: validEmails.map((e) => e.email) }),
+			});
+
+			if (!response.ok) {
+				console.error("重複チェックAPIエラー");
+				return [];
+			}
+
+			const result = await response.json();
+			const duplicates: Record<string, string> = result.duplicates;
+
+			return validEmails
+				.filter((item) => duplicates[item.email])
+				.map((item) => ({
+					row: item.row,
+					email: item.email,
+					existingName: duplicates[item.email],
+				}));
+		} catch (error) {
+			console.error("重複チェックエラー:", error);
+			return [];
 		}
 	};
 
@@ -181,7 +227,7 @@ export function CsvImportDialog({
 		Papa.parse<CsvRow>(file, {
 			header: true,
 			skipEmptyLines: true,
-			complete: (results) => {
+			complete: async (results) => {
 				// 必須カラムの存在チェック
 				const headers = results.meta.fields || [];
 				const missingColumns = REQUIRED_COLUMNS.filter(col => !headers.includes(col));
@@ -197,6 +243,12 @@ export function CsvImportDialog({
 				const errors = validateData(data);
 				setValidationErrors(errors);
 				setStep("preview");
+
+				// データベース重複チェック
+				setIsCheckingDuplicates(true);
+				const warnings = await checkDatabaseDuplicates(data);
+				setDuplicateWarnings(warnings);
+				setIsCheckingDuplicates(false);
 			},
 			error: (error) => {
 				toast.error(`CSVファイルの読み込みに失敗しました: ${error.message}`);
@@ -358,6 +410,34 @@ export function CsvImportDialog({
 				</Alert>
 			)}
 
+			{isCheckingDuplicates && (
+				<Alert>
+					<Loader2 className="h-4 w-4 animate-spin" />
+					<AlertTitle>重複チェック中</AlertTitle>
+					<AlertDescription>
+						既存候補者との重複を確認しています...
+					</AlertDescription>
+				</Alert>
+			)}
+
+			{!isCheckingDuplicates && duplicateWarnings.length > 0 && (
+				<Alert className="border-yellow-500 bg-yellow-50">
+					<AlertTriangle className="h-4 w-4 text-yellow-600" />
+					<AlertTitle className="text-yellow-800">既存候補者との重複</AlertTitle>
+					<AlertDescription className="text-yellow-700">
+						<ScrollArea className="h-24 mt-2">
+							<ul className="text-xs space-y-1">
+								{duplicateWarnings.map((warn, idx) => (
+									<li key={idx}>
+										行 {warn.row}: {warn.email} - 既存候補者「{warn.existingName}」と重複（インポート時にスキップされます）
+									</li>
+								))}
+							</ul>
+						</ScrollArea>
+					</AlertDescription>
+				</Alert>
+			)}
+
 			<ScrollArea className="h-64">
 				<Table>
 					<TableHeader>
@@ -372,22 +452,41 @@ export function CsvImportDialog({
 					</TableHeader>
 					<TableBody>
 						{parsedData.map((row, idx) => {
-							const rowErrors = validationErrors.filter((e) => e.row === idx + 2);
+							const rowNum = idx + 2;
+							const rowErrors = validationErrors.filter((e) => e.row === rowNum);
+							const rowDuplicates = duplicateWarnings.filter((w) => w.row === rowNum);
 							const hasError = rowErrors.length > 0;
+							const hasDuplicate = rowDuplicates.length > 0;
 
 							return (
 								<TableRow
 									key={idx}
-									className={hasError ? "bg-destructive/10" : ""}
+									className={
+										hasError
+											? "bg-destructive/10"
+											: hasDuplicate
+												? "bg-yellow-50"
+												: ""
+									}
 								>
 									<TableCell className="font-mono text-xs">
 										{idx + 1}
 										{hasError && (
 											<AlertCircle className="h-3 w-3 text-destructive inline ml-1" />
 										)}
+										{!hasError && hasDuplicate && (
+											<AlertTriangle className="h-3 w-3 text-yellow-600 inline ml-1" />
+										)}
 									</TableCell>
 									<TableCell className="font-medium">{row.name}</TableCell>
-									<TableCell className="text-xs">{row.email}</TableCell>
+									<TableCell className="text-xs">
+										{row.email}
+										{hasDuplicate && (
+											<Badge variant="outline" className="ml-1 text-yellow-600 border-yellow-600">
+												重複
+											</Badge>
+										)}
+									</TableCell>
 									<TableCell>{row.age || "-"}</TableCell>
 									<TableCell>{row.gender || "-"}</TableCell>
 									<TableCell className="text-xs">{row.phone || "-"}</TableCell>

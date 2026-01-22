@@ -314,18 +314,14 @@ export function CandidateDetailClient({
 								<span className="text-muted-foreground">メール</span>
 								<span className="truncate max-w-[180px]">{candidate.email}</span>
 							</div>
-							{candidate.age && (
-								<div className="flex justify-between">
-									<span className="text-muted-foreground">年齢</span>
-									<span>{candidate.age}歳</span>
-								</div>
-							)}
-							{candidate.gender && (
-								<div className="flex justify-between">
-									<span className="text-muted-foreground">性別</span>
-									<span>{getGenderLabel(candidate.gender)}</span>
-								</div>
-							)}
+							<div className="flex justify-between">
+								<span className="text-muted-foreground">年齢</span>
+								<span>{candidate.age ? `${candidate.age}歳` : "-"}</span>
+							</div>
+							<div className="flex justify-between">
+								<span className="text-muted-foreground">性別</span>
+								<span>{getGenderLabel(candidate.gender)}</span>
+							</div>
 							{candidate.phone && (
 								<div className="flex justify-between">
 									<span className="text-muted-foreground">電話番号</span>

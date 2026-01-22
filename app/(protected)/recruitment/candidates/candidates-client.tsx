@@ -118,7 +118,7 @@ export function CandidatesClient() {
 		fetchCandidates();
 	};
 
-	// メールアドレス重複チェック（デバウンス付き）
+	// メールアドレス重複チェック（デバウンス付き + AbortController で競合状態対策）
 	useEffect(() => {
 		// メールアドレスが空または無効な場合はスキップ
 		if (!inviteEmail || !inviteEmail.includes("@")) {
@@ -126,11 +126,14 @@ export function CandidatesClient() {
 			return;
 		}
 
+		const controller = new AbortController();
+
 		const timeoutId = setTimeout(async () => {
 			setIsCheckingDuplicate(true);
 			try {
 				const response = await fetch(
-					`/api/admin/candidates/check-duplicate?email=${encodeURIComponent(inviteEmail)}`
+					`/api/admin/candidates/check-duplicate?email=${encodeURIComponent(inviteEmail)}`,
+					{ signal: controller.signal }
 				);
 				if (response.ok) {
 					const data = await response.json();
@@ -140,13 +143,24 @@ export function CandidatesClient() {
 					});
 				}
 			} catch (error) {
+				// AbortError は無視（正常なキャンセル）
+				if (error instanceof Error && error.name === "AbortError") {
+					return;
+				}
 				console.error("Failed to check duplicate:", error);
+				setDuplicateWarning(null);
 			} finally {
-				setIsCheckingDuplicate(false);
+				// AbortError の場合は loading 状態を維持（次のリクエストが処理する）
+				if (!controller.signal.aborted) {
+					setIsCheckingDuplicate(false);
+				}
 			}
 		}, 500);
 
-		return () => clearTimeout(timeoutId);
+		return () => {
+			clearTimeout(timeoutId);
+			controller.abort();
+		};
 	}, [inviteEmail]);
 
 	// 候補者招待

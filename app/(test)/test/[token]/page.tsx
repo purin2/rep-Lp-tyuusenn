@@ -56,10 +56,14 @@ export default async function TestStartPage({ params }: PageProps) {
 		redirect(`/test/${token}/exam`);
 	}
 
+	// 基本情報が入力済みかどうかを確認
+	const basicInfoSubmitted = candidate.basicInfoSubmittedAt !== null;
+
 	return (
 		<TestStartClient
 			token={token}
 			candidateName={candidate.name}
+			basicInfoSubmitted={basicInfoSubmitted}
 		/>
 	);
 }

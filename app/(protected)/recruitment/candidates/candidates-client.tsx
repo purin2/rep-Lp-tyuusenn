@@ -30,9 +30,10 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Download, Plus, Search, Copy, Check, AlertTriangle, Loader2 } from "lucide-react";
+import { Download, Plus, Search, Copy, Check, Upload, AlertTriangle, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "sonner";
+import { CsvImportDialog } from "@/components/csv-import-dialog";
 
 interface Candidate {
 	id: string;
@@ -76,6 +77,9 @@ export function CandidatesClient() {
 	const [isInviting, setIsInviting] = useState(false);
 	const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
+
+	// CSVインポートダイアログ
+	const [showImportDialog, setShowImportDialog] = useState(false);
 
 	// 重複チェック
 	const [duplicateWarning, setDuplicateWarning] = useState<{
@@ -259,6 +263,10 @@ export function CandidatesClient() {
 					<Download className="mr-2 h-4 w-4" />
 					CSV出力
 				</Button>
+				<Button variant="outline" onClick={() => setShowImportDialog(true)}>
+					<Upload className="mr-2 h-4 w-4" />
+					CSVインポート
+				</Button>
 				<Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
 					<DialogTrigger asChild>
 						<Button>
@@ -439,6 +447,13 @@ export function CandidatesClient() {
 					</div>
 				</div>
 			)}
+
+			{/* CSVインポートダイアログ */}
+			<CsvImportDialog
+				open={showImportDialog}
+				onOpenChange={setShowImportDialog}
+				onSuccess={fetchCandidates}
+			/>
 		</div>
 	);
 }

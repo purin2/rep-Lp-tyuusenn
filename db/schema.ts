@@ -39,6 +39,21 @@ export const candidateStatusEnum = pgEnum("candidate_status", [
 	"submitted",
 ]);
 
+// Enum for gender
+export const genderEnum = pgEnum("gender", [
+	"male",
+	"female",
+	"other",
+	"prefer_not_to_say",
+]);
+
+// Enum for email status
+export const emailStatusEnum = pgEnum("email_status", [
+	"not_sent",
+	"sent",
+	"failed",
+]);
+
 // Candidates table - 候補者テーブル
 export const candidates = pgTable(
 	"candidates",
@@ -56,6 +71,18 @@ export const candidates = pgTable(
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
+		// 基本情報（受験者が入力）
+		age: integer("age"),
+		gender: genderEnum("gender"),
+		phone: varchar("phone", { length: 20 }),
+		basicInfoSubmittedAt: timestamp("basic_info_submitted_at", { withTimezone: true }),
+		// 追加情報（管理者が入力）
+		career: text("career"),
+		notes: text("notes"),
+		sourceUrl: varchar("source_url", { length: 500 }),
+		// メール送信状況
+		emailStatus: emailStatusEnum("email_status").notNull().default("not_sent"),
+		emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
 	},
 	(table) => [index("idx_candidates_status").on(table.status)]
 );

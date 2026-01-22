@@ -38,9 +38,14 @@ import {
 	ChevronDown,
 	Loader2,
 	Zap,
+	ExternalLink,
+	Mail,
+	Edit,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Candidate, Submission, Problem, ActivityLog } from "@/db/schema";
+import { EmailStatusBadge } from "@/components/email-status-badge";
+import { ProfileEditForm } from "@/components/profile-edit-form";
 
 // Monaco Editorを動的インポート
 const MonacoEditor = dynamic(
@@ -92,6 +97,8 @@ export function CandidateDetailClient({
 	const [selectedProblem, setSelectedProblem] = useState(problems[0]?.id ?? "A");
 	const [isAutoScoring, setIsAutoScoring] = useState(false);
 	const [autoScoreResult, setAutoScoreResult] = useState<AutoScoreResult | null>(null);
+	const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
+	const [isResendingEmail, setIsResendingEmail] = useState(false);
 
 	// 回答をマップに変換
 	const submissionMap = Object.fromEntries(
@@ -174,6 +181,40 @@ export function CandidateDetailClient({
 		} catch (error) {
 			toast.error("削除に失敗しました");
 		}
+	};
+
+	// メール再送信
+	const handleResendEmail = async () => {
+		setIsResendingEmail(true);
+		try {
+			const response = await fetch(`/api/admin/candidates/${candidate.id}/resend-email`, {
+				method: "POST",
+			});
+
+			if (response.ok) {
+				toast.success("メールを再送信しました");
+				router.refresh();
+			} else {
+				const error = await response.json();
+				toast.error(error.message || "メール送信に失敗しました");
+			}
+		} catch (error) {
+			toast.error("メール送信に失敗しました");
+		} finally {
+			setIsResendingEmail(false);
+		}
+	};
+
+	// 性別ラベルを取得
+	const getGenderLabel = (gender: string | null) => {
+		if (!gender) return "-";
+		const labels: Record<string, string> = {
+			male: "男性",
+			female: "女性",
+			other: "その他",
+			prefer_not_to_say: "回答しない",
+		};
+		return labels[gender] ?? gender;
 	};
 
 	// 合計スコアを計算
@@ -266,9 +307,52 @@ export function CandidateDetailClient({
 						</CardHeader>
 						<CardContent className="space-y-2 text-sm">
 							<div className="flex justify-between">
-								<span className="text-muted-foreground">登録日</span>
-								<span>{formatDate(candidate.createdAt)}</span>
+								<span className="text-muted-foreground">名前</span>
+								<span>{candidate.name}</span>
 							</div>
+							<div className="flex justify-between">
+								<span className="text-muted-foreground">メール</span>
+								<span className="truncate max-w-[180px]">{candidate.email}</span>
+							</div>
+							<div className="flex justify-between">
+								<span className="text-muted-foreground">年齢</span>
+								<span>{candidate.age ? `${candidate.age}歳` : "-"}</span>
+							</div>
+							<div className="flex justify-between">
+								<span className="text-muted-foreground">性別</span>
+								<span>{getGenderLabel(candidate.gender)}</span>
+							</div>
+							{candidate.phone && (
+								<div className="flex justify-between">
+									<span className="text-muted-foreground">電話番号</span>
+									<span>{candidate.phone}</span>
+								</div>
+							)}
+							<div className="border-t pt-2 mt-2">
+								<div className="flex justify-between">
+									<span className="text-muted-foreground">登録日</span>
+									<span>{formatDate(candidate.createdAt)}</span>
+								</div>
+							</div>
+						</CardContent>
+					</Card>
+
+					{/* テスト情報 */}
+					<Card>
+						<CardHeader>
+							<CardTitle>テスト情報</CardTitle>
+						</CardHeader>
+						<CardContent className="space-y-2 text-sm">
+							<div className="flex justify-between items-center">
+								<span className="text-muted-foreground">ステータス</span>
+								<StatusBadge status={candidate.status} />
+							</div>
+							{candidate.score !== null && (
+								<div className="flex justify-between">
+									<span className="text-muted-foreground">スコア</span>
+									<span className="font-medium">{candidate.score}点</span>
+								</div>
+							)}
 							{candidate.startedAt && (
 								<div className="flex justify-between">
 									<span className="text-muted-foreground">開始日時</span>
@@ -280,6 +364,109 @@ export function CandidateDetailClient({
 									<span className="text-muted-foreground">提出日時</span>
 									<span>{formatDate(candidate.submittedAt)}</span>
 								</div>
+							)}
+							{candidate.autoSubmitted && (
+								<div className="flex justify-between">
+									<span className="text-muted-foreground">提出方法</span>
+									<Badge variant="outline" className="text-orange-600 border-orange-600">
+										自動提出
+									</Badge>
+								</div>
+							)}
+						</CardContent>
+					</Card>
+
+					{/* メール送信状況 */}
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								<Mail className="h-4 w-4" />
+								メール送信
+							</CardTitle>
+						</CardHeader>
+						<CardContent className="space-y-3 text-sm">
+							<div className="flex justify-between items-center">
+								<span className="text-muted-foreground">ステータス</span>
+								<EmailStatusBadge
+									status={candidate.emailStatus ?? "not_sent"}
+									sentAt={candidate.emailSentAt}
+								/>
+							</div>
+							{candidate.emailSentAt && (
+								<div className="flex justify-between">
+									<span className="text-muted-foreground">送信日時</span>
+									<span>{formatDate(candidate.emailSentAt)}</span>
+								</div>
+							)}
+							<Button
+								variant="outline"
+								size="sm"
+								className="w-full"
+								onClick={handleResendEmail}
+								disabled={isResendingEmail}
+							>
+								{isResendingEmail ? (
+									<>
+										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+										送信中...
+									</>
+								) : (
+									<>
+										<Mail className="mr-2 h-4 w-4" />
+										招待メールを再送信
+									</>
+								)}
+							</Button>
+						</CardContent>
+					</Card>
+
+					{/* 追加情報 */}
+					<Card>
+						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+							<CardTitle>追加情報</CardTitle>
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => setIsProfileEditOpen(true)}
+							>
+								<Edit className="h-4 w-4" />
+							</Button>
+						</CardHeader>
+						<CardContent className="space-y-3 text-sm">
+							{candidate.career && (
+								<div>
+									<span className="text-muted-foreground block mb-1">経歴</span>
+									<p className="whitespace-pre-wrap text-xs bg-muted p-2 rounded">
+										{candidate.career}
+									</p>
+								</div>
+							)}
+							{candidate.notes && (
+								<div>
+									<span className="text-muted-foreground block mb-1">メモ</span>
+									<p className="whitespace-pre-wrap text-xs bg-muted p-2 rounded">
+										{candidate.notes}
+									</p>
+								</div>
+							)}
+							{candidate.sourceUrl && (
+								<div>
+									<span className="text-muted-foreground block mb-1">候補者ページ</span>
+									<a
+										href={candidate.sourceUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="text-blue-600 hover:underline flex items-center gap-1 text-xs"
+									>
+										<ExternalLink className="h-3 w-3" />
+										リンクを開く
+									</a>
+								</div>
+							)}
+							{!candidate.career && !candidate.notes && !candidate.sourceUrl && (
+								<p className="text-muted-foreground text-center py-2">
+									追加情報はありません
+								</p>
 							)}
 						</CardContent>
 					</Card>
@@ -555,6 +742,14 @@ export function CandidateDetailClient({
 					</Tabs>
 				</div>
 			</div>
+
+			{/* プロフィール編集ダイアログ */}
+			<ProfileEditForm
+				candidate={candidate}
+				open={isProfileEditOpen}
+				onOpenChange={setIsProfileEditOpen}
+				onSuccess={() => router.refresh()}
+			/>
 		</div>
 	);
 }
@@ -603,3 +798,5 @@ function getEventLabel(eventType: string): string {
 	};
 	return labels[eventType] ?? eventType;
 }
+
+// Note: ProfileEditForm is imported at the top of the file

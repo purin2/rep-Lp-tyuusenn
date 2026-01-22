@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import Papa from "papaparse";
+import Papa, { type ParseResult } from "papaparse";
 import { useDropzone } from "react-dropzone";
 import { Button } from "@/components/ui/button";
 import {
@@ -227,7 +227,7 @@ export function CsvImportDialog({
 		Papa.parse<CsvRow>(file, {
 			header: true,
 			skipEmptyLines: true,
-			complete: async (results) => {
+			complete: async (results: ParseResult<CsvRow>) => {
 				// 必須カラムの存在チェック
 				const headers = results.meta.fields || [];
 				const missingColumns = REQUIRED_COLUMNS.filter(col => !headers.includes(col));
@@ -250,11 +250,11 @@ export function CsvImportDialog({
 				setDuplicateWarnings(warnings);
 				setIsCheckingDuplicates(false);
 			},
-			error: (error) => {
+			error: (error: Error) => {
 				toast.error(`CSVファイルの読み込みに失敗しました: ${error.message}`);
 			},
 		});
-	}, []);
+	}, [validateData, checkDatabaseDuplicates]);
 
 	const { getRootProps, getInputProps, isDragActive } = useDropzone({
 		onDrop,

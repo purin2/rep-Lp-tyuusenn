@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 // モックの設定
 vi.mock("@/lib/admin-auth", () => ({
@@ -27,9 +28,7 @@ describe("GET /api/admin/candidates/check-duplicate", () => {
 	it("認証エラーの場合は401を返す", async () => {
 		vi.mocked(requireAdminAuth).mockResolvedValue({
 			authorized: false,
-			response: new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
-				status: 401,
-			}),
+			response: NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 }),
 		});
 
 		const request = new Request(
@@ -65,7 +64,7 @@ describe("GET /api/admin/candidates/check-duplicate", () => {
 			id: "existing-id",
 			name: "既存ユーザー",
 			email: "test@example.com",
-		});
+		} as unknown as Awaited<ReturnType<typeof db.query.candidates.findFirst>>);
 
 		const request = new Request(
 			"http://localhost/api/admin/candidates/check-duplicate?email=test@example.com"
@@ -83,7 +82,7 @@ describe("GET /api/admin/candidates/check-duplicate", () => {
 			authorized: true,
 			userId: "test-user",
 		});
-		vi.mocked(db.query.candidates.findFirst).mockResolvedValue(null);
+		vi.mocked(db.query.candidates.findFirst).mockResolvedValue(undefined);
 
 		const request = new Request(
 			"http://localhost/api/admin/candidates/check-duplicate?email=new@example.com"

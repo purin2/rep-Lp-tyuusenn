@@ -67,6 +67,7 @@ interface ExamState {
 	// 警告表示フラグ
 	shown10MinWarning: boolean;
 	shown5MinWarning: boolean;
+	showTimeWarning: "10min" | "5min" | null;
 }
 
 type ExamAction =
@@ -81,7 +82,8 @@ type ExamAction =
 	| { type: "SET_FONT_SIZE"; size: number }
 	| { type: "TOGGLE_THEME" }
 	| { type: "SHOW_10MIN_WARNING" }
-	| { type: "SHOW_5MIN_WARNING" };
+	| { type: "SHOW_5MIN_WARNING" }
+	| { type: "DISMISS_TIME_WARNING" };
 
 const LANGUAGES = [
 	{ value: "javascript", label: "JavaScript" },
@@ -150,9 +152,11 @@ function examReducer(state: ExamState, action: ExamAction): ExamState {
 				editorTheme: state.editorTheme === "vs-dark" ? "light" : "vs-dark",
 			};
 		case "SHOW_10MIN_WARNING":
-			return { ...state, shown10MinWarning: true };
+			return { ...state, shown10MinWarning: true, showTimeWarning: "10min" };
 		case "SHOW_5MIN_WARNING":
-			return { ...state, shown5MinWarning: true };
+			return { ...state, shown5MinWarning: true, showTimeWarning: "5min" };
+		case "DISMISS_TIME_WARNING":
+			return { ...state, showTimeWarning: null };
 		default:
 			return state;
 	}
@@ -166,7 +170,6 @@ export function ExamClient({
 }: ExamClientProps) {
 	const router = useRouter();
 	const [showSubmitDialog, setShowSubmitDialog] = useState(false);
-	const [showTimeWarning, setShowTimeWarning] = useState<"10min" | "5min" | null>(null);
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
 
 	// 初期状態を設定
@@ -185,6 +188,7 @@ export function ExamClient({
 		editorTheme: "vs-dark",
 		shown10MinWarning: session.remainingSeconds <= 600,
 		shown5MinWarning: session.remainingSeconds <= 300,
+		showTimeWarning: null,
 	};
 
 	const [state, dispatch] = useReducer(examReducer, initialState);
@@ -222,6 +226,59 @@ export function ExamClient({
 		}
 	}, [token]);
 
+	// 保存処理
+	const handleSave = useCallback(async () => {
+		dispatch({ type: "SET_SAVE_STATUS", status: "saving" });
+
+		try {
+			const submissions = Object.entries(state.submissions).map(
+				([problemId, data]) => ({
+					problemId,
+					code: data.code,
+					language: data.language,
+				})
+			);
+
+			const response = await fetch(`/api/test/${token}/save`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ submissions }),
+			});
+
+			if (response.ok) {
+				dispatch({ type: "SET_SAVE_STATUS", status: "saved" });
+			} else {
+				dispatch({ type: "SET_SAVE_STATUS", status: "error" });
+			}
+		} catch {
+			dispatch({ type: "SET_SAVE_STATUS", status: "error" });
+		}
+	}, [token, state.submissions]);
+
+	// 提出処理
+	const handleSubmit = useCallback(async () => {
+		dispatch({ type: "START_SUBMIT" });
+		setShowSubmitDialog(false);
+
+		try {
+			// まず保存
+			await handleSave();
+
+			// 提出
+			const response = await fetch(`/api/test/${token}/submit`, {
+				method: "POST",
+			});
+
+			if (response.ok) {
+				router.push(`/test/${token}/complete`);
+			} else {
+				dispatch({ type: "SUBMIT_COMPLETE" });
+			}
+		} catch {
+			dispatch({ type: "SUBMIT_COMPLETE" });
+		}
+	}, [token, router, handleSave]);
+
 	// タイマー
 	useEffect(() => {
 		const timer = setInterval(() => {
@@ -236,21 +293,20 @@ export function ExamClient({
 		// 10分警告
 		if (state.remainingSeconds <= 600 && state.remainingSeconds > 300 && !state.shown10MinWarning) {
 			dispatch({ type: "SHOW_10MIN_WARNING" });
-			setShowTimeWarning("10min");
 		}
 		// 5分警告
 		if (state.remainingSeconds <= 300 && !state.shown5MinWarning) {
 			dispatch({ type: "SHOW_5MIN_WARNING" });
-			setShowTimeWarning("5min");
 		}
 	}, [state.remainingSeconds, state.shown10MinWarning, state.shown5MinWarning]);
 
-	// 時間切れ自動提出
+	// 時間切れ自動提出（意図的なsetState呼び出し）
 	useEffect(() => {
 		if (state.remainingSeconds <= 0 && !state.isSubmitting) {
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			handleSubmit();
 		}
-	}, [state.remainingSeconds, state.isSubmitting]);
+	}, [state.remainingSeconds, state.isSubmitting, handleSubmit]);
 
 	// 問題切替時のスクロールリセット
 	useEffect(() => {
@@ -266,7 +322,7 @@ export function ExamClient({
 		}, 30000);
 
 		return () => clearInterval(saveInterval);
-	}, [state.submissions]);
+	}, [handleSave]);
 
 	// 不正検知イベントリスナーとタイマー同期
 	useEffect(() => {
@@ -304,59 +360,6 @@ export function ExamClient({
 		};
 	}, [logActivity, syncTimerFromServer]);
 
-	// 保存処理
-	const handleSave = async () => {
-		dispatch({ type: "SET_SAVE_STATUS", status: "saving" });
-
-		try {
-			const submissions = Object.entries(state.submissions).map(
-				([problemId, data]) => ({
-					problemId,
-					code: data.code,
-					language: data.language,
-				})
-			);
-
-			const response = await fetch(`/api/test/${token}/save`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ submissions }),
-			});
-
-			if (response.ok) {
-				dispatch({ type: "SET_SAVE_STATUS", status: "saved" });
-			} else {
-				dispatch({ type: "SET_SAVE_STATUS", status: "error" });
-			}
-		} catch {
-			dispatch({ type: "SET_SAVE_STATUS", status: "error" });
-		}
-	};
-
-	// 提出処理
-	const handleSubmit = async () => {
-		dispatch({ type: "START_SUBMIT" });
-		setShowSubmitDialog(false);
-
-		try {
-			// まず保存
-			await handleSave();
-
-			// 提出
-			const response = await fetch(`/api/test/${token}/submit`, {
-				method: "POST",
-			});
-
-			if (response.ok) {
-				router.push(`/test/${token}/complete`);
-			} else {
-				dispatch({ type: "SUBMIT_COMPLETE" });
-			}
-		} catch {
-			dispatch({ type: "SUBMIT_COMPLETE" });
-		}
-	};
-
 	// 残り時間をフォーマット
 	const formatTime = (seconds: number) => {
 		const mins = Math.floor(seconds / 60);
@@ -389,25 +392,25 @@ export function ExamClient({
 	return (
 		<div className="flex h-screen flex-col">
 			{/* 時間警告アラート */}
-			{showTimeWarning && (
+			{state.showTimeWarning && (
 				<Alert
 					variant="destructive"
 					className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-auto max-w-md animate-in fade-in slide-in-from-top-2"
 				>
 					<AlertTriangle className="h-4 w-4" />
 					<AlertTitle>
-						{showTimeWarning === "10min" ? "残り10分です" : "残り5分です！"}
+						{state.showTimeWarning === "10min" ? "残り10分です" : "残り5分です！"}
 					</AlertTitle>
 					<AlertDescription className="flex items-center justify-between gap-4">
 						<span>
-							{showTimeWarning === "10min"
+							{state.showTimeWarning === "10min"
 								? "そろそろ回答を整理しましょう。"
 								: "まもなく時間切れです。提出の準備をしてください。"}
 						</span>
 						<Button
 							variant="outline"
 							size="sm"
-							onClick={() => setShowTimeWarning(null)}
+							onClick={() => dispatch({ type: "DISMISS_TIME_WARNING" })}
 						>
 							OK
 						</Button>

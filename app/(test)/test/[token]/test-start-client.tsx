@@ -7,17 +7,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Clock, AlertTriangle, Info } from "lucide-react";
+import { BasicInfoForm } from "./basic-info-form";
 
 interface TestStartClientProps {
 	token: string;
 	candidateName: string;
+	basicInfoSubmitted?: boolean;
 }
 
-export function TestStartClient({ token, candidateName }: TestStartClientProps) {
+export function TestStartClient({ token, candidateName, basicInfoSubmitted = false }: TestStartClientProps) {
 	const router = useRouter();
 	const [agreed, setAgreed] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [showAgreement, setShowAgreement] = useState(basicInfoSubmitted);
 
 	const handleStartTest = async () => {
 		if (!agreed) return;
@@ -41,6 +44,22 @@ export function TestStartClient({ token, candidateName }: TestStartClientProps) 
 			setIsLoading(false);
 		}
 	};
+
+	// 基本情報入力完了時のコールバック
+	const handleBasicInfoComplete = () => {
+		setShowAgreement(true);
+	};
+
+	// 基本情報未入力の場合は基本情報フォームを表示
+	if (!showAgreement) {
+		return (
+			<BasicInfoForm
+				token={token}
+				candidateName={candidateName}
+				onComplete={handleBasicInfoComplete}
+			/>
+		);
+	}
 
 	return (
 		<div className="flex min-h-screen items-center justify-center p-4">

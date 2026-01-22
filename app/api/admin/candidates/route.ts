@@ -89,6 +89,8 @@ export async function GET(request: Request) {
 			startedAt: c.startedAt,
 			submittedAt: c.submittedAt,
 			createdAt: c.createdAt,
+			emailStatus: c.emailStatus,
+			emailSentAt: c.emailSentAt,
 		})),
 		pagination: {
 			page,
@@ -146,6 +148,15 @@ export async function POST(request: Request) {
 			sent: result.success,
 			error: result.error,
 		};
+
+		// メール送信状況を更新
+		await db
+			.update(candidates)
+			.set({
+				emailStatus: result.success ? "sent" : "failed",
+				emailSentAt: result.success ? new Date() : null,
+			})
+			.where(eq(candidates.id, candidate.id));
 	}
 
 	return NextResponse.json({

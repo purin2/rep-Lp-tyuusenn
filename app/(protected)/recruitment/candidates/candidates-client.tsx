@@ -30,7 +30,8 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Download, Plus, Search, Copy, Check } from "lucide-react";
+import { Download, Plus, Search, Copy, Check, AlertTriangle, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "sonner";
 
 interface Candidate {
@@ -76,6 +77,13 @@ export function CandidatesClient() {
 	const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
 
+	// 重複チェック
+	const [duplicateWarning, setDuplicateWarning] = useState<{
+		isDuplicate: boolean;
+		existingName: string | null;
+	} | null>(null);
+	const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+
 	// 候補者一覧を取得
 	const fetchCandidates = async () => {
 		setIsLoading(true);
@@ -109,6 +117,37 @@ export function CandidatesClient() {
 		setPagination((prev) => ({ ...prev, page: 1 }));
 		fetchCandidates();
 	};
+
+	// メールアドレス重複チェック（デバウンス付き）
+	useEffect(() => {
+		// メールアドレスが空または無効な場合はスキップ
+		if (!inviteEmail || !inviteEmail.includes("@")) {
+			setDuplicateWarning(null);
+			return;
+		}
+
+		const timeoutId = setTimeout(async () => {
+			setIsCheckingDuplicate(true);
+			try {
+				const response = await fetch(
+					`/api/admin/candidates/check-duplicate?email=${encodeURIComponent(inviteEmail)}`
+				);
+				if (response.ok) {
+					const data = await response.json();
+					setDuplicateWarning({
+						isDuplicate: data.duplicate,
+						existingName: data.existingName ?? null,
+					});
+				}
+			} catch (error) {
+				console.error("Failed to check duplicate:", error);
+			} finally {
+				setIsCheckingDuplicate(false);
+			}
+		}, 500);
+
+		return () => clearTimeout(timeoutId);
+	}, [inviteEmail]);
 
 	// 候補者招待
 	const handleInvite = async () => {
@@ -153,6 +192,8 @@ export function CandidatesClient() {
 		setInviteEmail("");
 		setInviteUrl(null);
 		setCopied(false);
+		setDuplicateWarning(null);
+		setIsCheckingDuplicate(false);
 	};
 
 	// CSVエクスポート
@@ -232,19 +273,35 @@ export function CandidatesClient() {
 									</div>
 									<div className="space-y-2">
 										<Label htmlFor="email">メールアドレス</Label>
-										<Input
-											id="email"
-											type="email"
-											value={inviteEmail}
-											onChange={(e) => setInviteEmail(e.target.value)}
-											placeholder="taro@example.com"
-										/>
+										<div className="relative">
+											<Input
+												id="email"
+												type="email"
+												value={inviteEmail}
+												onChange={(e) => setInviteEmail(e.target.value)}
+												placeholder="taro@example.com"
+											/>
+											{isCheckingDuplicate && (
+												<Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+											)}
+										</div>
+										{duplicateWarning?.isDuplicate && (
+											<Alert variant="destructive" className="mt-2">
+												<AlertTriangle className="h-4 w-4" />
+												<AlertDescription>
+													このメールアドレスは既に登録されています
+													{duplicateWarning.existingName && (
+														<span className="font-medium">（{duplicateWarning.existingName}）</span>
+													)}
+												</AlertDescription>
+											</Alert>
+										)}
 									</div>
 								</div>
 								<DialogFooter>
 									<Button
 										onClick={handleInvite}
-										disabled={!inviteName || !inviteEmail || isInviting}
+										disabled={!inviteName || !inviteEmail || isInviting || isCheckingDuplicate || duplicateWarning?.isDuplicate}
 									>
 										{isInviting ? "招待中..." : "招待する"}
 									</Button>

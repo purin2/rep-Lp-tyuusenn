@@ -74,6 +74,7 @@ type ExamAction =
 	| { type: "UPDATE_CODE"; problemId: string; code: string }
 	| { type: "UPDATE_LANGUAGE"; problemId: string; language: string }
 	| { type: "TICK_TIMER" }
+	| { type: "SYNC_TIMER"; remainingSeconds: number }
 	| { type: "SET_SAVE_STATUS"; status: ExamState["saveStatus"] }
 	| { type: "START_SUBMIT" }
 	| { type: "SUBMIT_COMPLETE" }
@@ -129,6 +130,11 @@ function examReducer(state: ExamState, action: ExamAction): ExamState {
 			return {
 				...state,
 				remainingSeconds: Math.max(0, state.remainingSeconds - 1),
+			};
+		case "SYNC_TIMER":
+			return {
+				...state,
+				remainingSeconds: Math.max(0, action.remainingSeconds),
 			};
 		case "SET_SAVE_STATUS":
 			return { ...state, saveStatus: action.status };
@@ -202,6 +208,20 @@ export function ExamClient({
 		[token]
 	);
 
+	// サーバーからタイマーを同期
+	const syncTimerFromServer = useCallback(async () => {
+		try {
+			const response = await fetch(`/api/test/${token}/session`);
+			if (response.ok) {
+				const data = await response.json();
+				dispatch({ type: "SYNC_TIMER", remainingSeconds: data.remainingSeconds });
+				// 時間切れの場合は既存の自動提出ロジック（useEffect）が処理する
+			}
+		} catch {
+			// エラーは無視（タイマーは継続）
+		}
+	}, [token]);
+
 	// タイマー
 	useEffect(() => {
 		const timer = setInterval(() => {
@@ -248,11 +268,15 @@ export function ExamClient({
 		return () => clearInterval(saveInterval);
 	}, [state.submissions]);
 
-	// 不正検知イベントリスナー
+	// 不正検知イベントリスナーとタイマー同期
 	useEffect(() => {
 		const handleVisibilityChange = () => {
 			const eventType = document.hidden ? "visibility_hidden" : "visibility_visible";
 			logActivity(eventType);
+			// ページが表示状態に戻った時にタイマーを同期
+			if (!document.hidden) {
+				syncTimerFromServer();
+			}
 		};
 
 		const handleBlur = () => {
@@ -278,7 +302,7 @@ export function ExamClient({
 			document.removeEventListener("copy", handleCopy);
 			document.removeEventListener("paste", handlePaste);
 		};
-	}, [logActivity]);
+	}, [logActivity, syncTimerFromServer]);
 
 	// 保存処理
 	const handleSave = async () => {
